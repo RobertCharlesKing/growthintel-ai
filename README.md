@@ -1,5 +1,5 @@
-# GrowthIntel AI — v0.3
-Portfolio prototype for revenue operations and marketing decision support. Synthetic data by default; no generative AI or live CRM integration.
+# GrowthIntel AI — v0.4
+Portfolio prototype for revenue operations and marketing decision support. Synthetic data by default; optional generative AI; no live CRM integration.
 
 ## Run
 Python 3.12 recommended. Install `pip install -r requirements.txt` and run `streamlit run app.py`. For Streamlit Community Cloud use main branch and app.py.
@@ -14,4 +14,7 @@ Use aggregate channel data with consistent currency, attribution and cohorts. Re
 Pipeline stage diagnostics, conversion improvement scenarios, channel scorecards, configurable performance alerts and grouped channel charts. Lead scoring remains planned because aggregate channel data does not contain individual leads.
 
 ## Roadmap
-Lead scoring, generative AI advisor, authorized CRM integrations and further testing.
+Lead scoring, authorized CRM integrations and further testing.
+
+## v0.4 additions
+Optional AI Growth Advisor using OpenAI Responses API. Visitors supply their own API key to avoid exposing owner-funded API access on the public app. Only synthetic demo metrics are sent, after explicit consent. Never enter confidential information. API billing and model access are separate. Default model is gpt-6.2-astra; override with GROWTHINTEL_MODEL environment variable if needed. Tied lowest conversion stages are now reported. AI output is advisory and requires verification.
