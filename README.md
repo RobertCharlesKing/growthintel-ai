@@ -1,20 +1,14 @@
-# GrowthIntel AI — v0.1
-A portfolio prototype for marketing and revenue operations decision support. Uses synthetic data by default. No AI API or live CRM integration yet.
+# GrowthIntel AI — v0.2
+Portfolio prototype for revenue operations and marketing decision support. Synthetic data by default; no generative AI or live CRM integration.
 
-## Run locally (Windows)
-Install Python 3.12, extract the project, open a terminal in this folder and run:
+## Run
+Python 3.12 recommended. Install `pip install -r requirements.txt` and run `streamlit run app.py`. For Streamlit Community Cloud use main branch and app.py.
 
-```powershell
-py -3.12 -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt
-.venv\Scripts\python -m streamlit run app.py
-```
+## Features
+Executive dashboard, ordered funnel and conversion rates, channel analytics, CSV uploads and filters, revenue forecast and goal calculator, channel budget scenarios, downloadable summaries and CSV reports.
 
-## Data
-Use demo.csv as a template. One or more aggregated rows per channel, same currency and reporting cohort. Pipeline is attributed opportunity value; revenue is attributed closed-won revenue. Do not upload confidential or personal data to a public demo. Ratios with zero denominators are undefined. Forecasts are scenarios, not predictions. Recommendations are rules, not generative AI.
-
-## Publish
-Create a GitHub repository, upload these files, then connect the repository to Streamlit Community Cloud and select app.py. Review code and data before making public.
+## Methodology
+Use aggregate channel data with consistent currency, attribution and cohorts. Revenue/spend is not profit ROI. Marketing cost per customer excludes sales costs. Zero denominators are undefined. Forecasts and allocation scenarios assume constant average efficiency and are not predictions or optimized allocations. Never upload confidential or personal data to the public demo.
 
 ## Roadmap
-Lead scoring, richer attribution, budget scenarios, AI advisor, authorized CRM integrations.
+Lead scoring, generative AI advisor, authorized CRM integrations and further testing.

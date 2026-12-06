@@ -1,45 +1,86 @@
 from pathlib import Path
+import numpy as np
 import pandas as pd
 import streamlit as st
 from engine import ratio, forecast
 st.set_page_config(page_title='GrowthIntel AI',page_icon='📈',layout='wide')
 st.title('GrowthIntel AI')
-st.caption('Revenue growth intelligence | v0.1 · Rule-based analysis')
+st.caption('REVENUE INTELLIGENCE  /  v0.2  /  Rule-based decision support')
 fields=['spend','leads','mqls','sqls','opportunities','customers','pipeline','revenue']
+stages=['leads','mqls','sqls','opportunities','customers']
+names=['Leads','MQLs','SQLs','Opportunities','Customers']
+base=Path(__file__).with_name('demo.csv')
+st.sidebar.header('Data & filters')
+st.sidebar.caption('Use synthetic or nonconfidential aggregate data only.')
 upload=st.sidebar.file_uploader('Upload aggregated channel CSV',type='csv')
+st.sidebar.download_button('Download CSV template',base.read_bytes(),'demo.csv')
 try:
-    df=pd.read_csv(upload if upload else Path(__file__).with_name('demo.csv'))
-    if not set(['channel']+fields).issubset(df.columns): raise ValueError('Missing required columns. Use the demo CSV as a template.')
+    df=pd.read_csv(upload if upload is not None else base)
+    if not set(['channel']+fields).issubset(df.columns): raise ValueError('Missing required columns. Use the CSV template.')
     df[fields]=df[fields].apply(pd.to_numeric,errors='raise')
-    import numpy as np
-    if df.empty or not np.isfinite(df[fields]).all().all() or (df[fields]<0).any().any() or df.channel.isna().any(): raise ValueError('Data must contain named channels and finite nonnegative values.')
+    if df.empty or not np.isfinite(df[fields]).all().all() or (df[fields]<0).any().any() or df.channel.isna().any(): raise ValueError('Use named channels and finite nonnegative values.')
+    df.channel=df.channel.astype(str).str.strip()
+    if df.channel.eq('').any(): raise ValueError('Channel names cannot be blank.')
 except Exception as e:
     st.error(str(e)); st.stop()
-st.info('Uploaded aggregate data' if upload else 'Demonstration only — synthetic data')
-channels=st.sidebar.multiselect('Channels',df.channel.unique(),default=list(df.channel.unique()))
+channels=st.sidebar.multiselect('Channels',list(df.channel.unique()),default=list(df.channel.unique()))
 df=df[df.channel.isin(channels)]
 if df.empty: st.warning('Select at least one channel.'); st.stop()
-t=df[fields].sum()
-def money(v): return 'N/A' if v is None else f'${v:,.0f}'
-def multiple(v): return 'N/A' if v is None else f'{v:.2f}x'
-a,b,c,d=st.columns(4)
-a.metric('Marketing spend',money(t.spend)); b.metric('Pipeline',money(t.pipeline)); c.metric('Closed-won revenue',money(t.revenue)); d.metric('Revenue / spend',multiple(ratio(t.revenue,t.spend)))
-a,b,c,d=st.columns(4)
-a.metric('MQLs',f'{t.mqls:,.0f}'); b.metric('SQLs',f'{t.sqls:,.0f}'); c.metric('Customers',f'{t.customers:,.0f}'); d.metric('Marketing cost / customer',money(ratio(t.spend,t.customers)))
-st.subheader('Conversion funnel')
-st.bar_chart(t[['leads','mqls','sqls','opportunities','customers']])
-st.subheader('Channel performance')
-g=df.groupby('channel')[fields].sum(); g['revenue / spend']=g.revenue.div(g.spend.replace(0,float('nan'))); g['cost / lead']=g.spend.div(g.leads.replace(0,float('nan')))
-st.dataframe(g.round(2),use_container_width=True); st.bar_chart(g[['spend','revenue']]); st.download_button('Download channel report',g.to_csv(),'channel_report.csv')
-st.subheader('Decision support')
-valid=g[g.spend>0].sort_values('revenue / spend',ascending=False)
-if len(valid)>1:
-    st.write(f'Investigate scaling {valid.index[0]} and review {valid.index[-1]}. Their observed revenue-to-spend ratios are {valid.iloc[0]["revenue / spend"]:.2f}x and {valid.iloc[-1]["revenue / spend"]:.2f}x. Validate attribution, sales-cycle lag and marginal costs before moving budget.')
-else: st.write('More comparable channels with positive spend are needed for a recommendation.')
-st.subheader('Revenue forecast')
-a,b=st.columns(2)
-budget=a.number_input('Marketing budget ($)',min_value=0,value=50000,step=1000); cpl=b.number_input('Cost per lead ($)',min_value=1,value=100)
-qual=a.slider('Qualification rate (%)',0,100,40); close=b.slider('Qualified lead close rate (%)',0,100,20); deal=a.number_input('Average customer revenue ($)',min_value=0,value=10000)
-f=forecast(budget,cpl,qual/100,close/100,deal)
-a,b,c=st.columns(3); a.metric('Expected leads',f'{f["leads"]:,.1f}'); b.metric('Expected customers',f'{f["customers"]:,.1f}'); c.metric('Projected revenue',money(f['revenue']))
-st.caption('Scenario estimates assume constant acquisition costs and conversion rates. Revenue may occur later. Marketing cost per customer excludes sales and other acquisition costs; revenue/spend is not profit ROI. Use consistent cohorts and attribution definitions. No generative AI or live CRM connection yet.')
+t=df[fields].sum(); g=df.groupby('channel')[fields].sum()
+def money(v): return 'N/A' if v is None or pd.isna(v) else f'${v:,.0f}'
+def pct(v): return 'N/A' if v is None or pd.isna(v) else f'{v:.1%}'
+def mult(v): return 'N/A' if v is None or pd.isna(v) else f'{v:.2f}x'
+def metrics(items):
+    for c,(label,value) in zip(st.columns(len(items)),items): c.metric(label,value)
+for label,n,d in [('Revenue / spend','revenue','spend'),('Cost / lead','spend','leads'),('Marketing cost / customer','spend','customers'),('Lead to customer','customers','leads')]:
+    g[label]=g[n].div(g[d].replace(0,np.nan))
+rates=[ratio(t[b],t[a]) for a,b in zip(stages,stages[1:])]
+valid=g[g.spend>0].sort_values('Revenue / spend',ascending=False)
+insight='More comparable channels with positive spend are needed.'
+if len(valid)>1: insight=f'Investigate scaling {valid.index[0]} ({valid.iloc[0]["Revenue / spend"]:.2f}x) and review {valid.index[-1]} ({valid.iloc[-1]["Revenue / spend"]:.2f}x). Validate attribution, lag and marginal costs before moving budget.'
+coherent=all(t[a]>=t[b] for a,b in zip(stages,stages[1:]))
+bottleneck='No comparable stage conversion available.'
+if coherent and all(r is not None for r in rates):
+    i=min(range(4),key=lambda i:rates[i]); bottleneck=f'Lowest stage conversion: {names[i]} → {names[i+1]} ({pct(rates[i])}). Investigate causes before changing strategy.'
+elif not coherent: bottleneck='Stage counts are not monotonic. Check cohort definitions before interpreting conversion.'
+st.info('Uploaded aggregate data' if upload is not None else 'Demonstration only — synthetic data')
+overview,channel,planning,allocation,reports=st.tabs(['Executive overview','Channel analytics','Revenue planning','Budget scenarios','Reports'])
+with overview:
+    metrics([('Marketing spend',money(t.spend)),('Pipeline',money(t.pipeline)),('Closed-won revenue',money(t.revenue)),('Revenue / spend',mult(ratio(t.revenue,t.spend)))])
+    metrics([('MQLs',f'{t.mqls:,.0f}'),('SQLs',f'{t.sqls:,.0f}'),('Customers',f'{t.customers:,.0f}'),('Marketing cost / customer',money(ratio(t.spend,t.customers)))])
+    st.subheader('Conversion funnel')
+    for i,(s,n) in enumerate(zip(stages,names)):
+        st.write(f'**{n}** · {t[s]:,.0f}'+(f' · {pct(rates[i-1])} from prior stage' if i else ''))
+        st.progress(min(1.,float(t[s]/t.leads)) if t.leads else 0.)
+    st.metric('Lead-to-customer conversion',pct(ratio(t.customers,t.leads)))
+    st.subheader('Decision support'); st.write(insight); st.write(bottleneck)
+with channel:
+    st.subheader('Channel performance'); st.bar_chart(g[['spend','revenue']]); st.dataframe(g.round(2)); st.write(insight)
+with planning:
+    st.subheader('Revenue forecast')
+    a,b=st.columns(2)
+    budget=a.number_input('Marketing budget ($)',min_value=0,value=50000,step=1000)
+    cpl=b.number_input('Cost per lead ($)',min_value=1,value=100)
+    qual=a.slider('Qualification rate (%)',0,100,40)/100
+    close=b.slider('Qualified lead close rate (%)',0,100,20)/100
+    deal=a.number_input('Average customer revenue ($)',min_value=0,value=10000)
+    f=forecast(budget,cpl,qual,close,deal)
+    metrics([('Expected leads',f'{f["leads"]:,.1f}'),('Qualified leads',f'{f["qualified"]:,.1f}'),('Expected customers',f'{f["customers"]:,.1f}'),('Projected revenue',money(f['revenue']))])
+    st.subheader('Revenue goal calculator')
+    goal=st.number_input('Target revenue ($)',min_value=0,value=1000000,step=10000)
+    required=ratio(goal*cpl,qual*close*deal)
+    st.metric('Estimated marketing budget required',money(required)); st.caption('Constant acquisition costs and conversion assumptions; not a prediction. Zero conversion or deal value makes the required budget undefined.')
+with allocation:
+    st.subheader('Budget allocation scenario'); st.caption('Set proposed channel budgets. Revenue scenarios use historical average revenue/spend, not marginal returns.')
+    rows=[]
+    for i,(name,r) in enumerate(g.iterrows()):
+        proposed=st.number_input(f'{name} proposed spend ($)',min_value=0.,value=float(r.spend),step=1000.,key=f'alloc_{i}_{name}')
+        rows.append({'Channel':name,'Current spend':r.spend,'Proposed spend':proposed,'Scenario revenue':proposed*r['Revenue / spend'] if r.spend>0 else np.nan})
+    scenario=pd.DataFrame(rows); st.dataframe(scenario)
+    metrics([('Current spend',money(t.spend)),('Proposed spend',money(scenario['Proposed spend'].sum())),('Scenario revenue',money(scenario['Scenario revenue'].sum()) if scenario['Scenario revenue'].notna().all() else 'N/A')])
+    st.download_button('Download budget scenario',scenario.to_csv(index=False),'budget_scenario.csv')
+with reports:
+    st.subheader('Executive summary')
+    summary=f'GrowthIntel AI v0.2\nData: {"uploaded aggregate" if upload is not None else "synthetic demo"}\nChannels: {", ".join(channels)}\nSpend: {money(t.spend)}\nPipeline: {money(t.pipeline)}\nRevenue: {money(t.revenue)}\nRevenue/spend: {mult(ratio(t.revenue,t.spend))}\nLead-to-customer: {pct(ratio(t.customers,t.leads))}\n\n{insight}\n{bottleneck}\nRule-based analysis; not a prediction.'
+    st.text(summary); st.download_button('Download executive summary',summary,'executive_summary.txt'); st.download_button('Download channel report',g.to_csv(),'channel_report.csv')
+st.caption('Marketing cost per customer excludes sales costs. Revenue/spend is not profit ROI. Use consistent cohorts and attribution. No generative AI or live CRM connection.')
