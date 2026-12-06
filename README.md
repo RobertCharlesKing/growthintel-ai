@@ -1,4 +1,4 @@
-# GrowthIntel AI — v0.2
+# GrowthIntel AI — v0.3
 Portfolio prototype for revenue operations and marketing decision support. Synthetic data by default; no generative AI or live CRM integration.
 
 ## Run
@@ -9,6 +9,9 @@ Executive dashboard, ordered funnel and conversion rates, channel analytics, CSV
 
 ## Methodology
 Use aggregate channel data with consistent currency, attribution and cohorts. Revenue/spend is not profit ROI. Marketing cost per customer excludes sales costs. Zero denominators are undefined. Forecasts and allocation scenarios assume constant average efficiency and are not predictions or optimized allocations. Never upload confidential or personal data to the public demo.
+
+## v0.3 additions
+Pipeline stage diagnostics, conversion improvement scenarios, channel scorecards, configurable performance alerts and grouped channel charts. Lead scoring remains planned because aggregate channel data does not contain individual leads.
 
 ## Roadmap
 Lead scoring, generative AI advisor, authorized CRM integrations and further testing.

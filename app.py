@@ -5,7 +5,7 @@ import streamlit as st
 from engine import ratio, forecast
 st.set_page_config(page_title='GrowthIntel AI',page_icon='📈',layout='wide')
 st.title('GrowthIntel AI')
-st.caption('REVENUE INTELLIGENCE  /  v0.2  /  Rule-based decision support')
+st.caption('REVENUE INTELLIGENCE  /  v0.3  /  Rule-based decision support')
 fields=['spend','leads','mqls','sqls','opportunities','customers','pipeline','revenue']
 stages=['leads','mqls','sqls','opportunities','customers']
 names=['Leads','MQLs','SQLs','Opportunities','Customers']
@@ -44,7 +44,7 @@ if coherent and all(r is not None for r in rates):
     i=min(range(4),key=lambda i:rates[i]); bottleneck=f'Lowest stage conversion: {names[i]} → {names[i+1]} ({pct(rates[i])}). Investigate causes before changing strategy.'
 elif not coherent: bottleneck='Stage counts are not monotonic. Check cohort definitions before interpreting conversion.'
 st.info('Uploaded aggregate data' if upload is not None else 'Demonstration only — synthetic data')
-overview,channel,planning,allocation,reports=st.tabs(['Executive overview','Channel analytics','Revenue planning','Budget scenarios','Reports'])
+overview,channel,diagnostics,planning,allocation,reports=st.tabs(['Executive overview','Channel analytics','Pipeline diagnostics','Revenue planning','Budget scenarios','Reports'])
 with overview:
     metrics([('Marketing spend',money(t.spend)),('Pipeline',money(t.pipeline)),('Closed-won revenue',money(t.revenue)),('Revenue / spend',mult(ratio(t.revenue,t.spend)))])
     metrics([('MQLs',f'{t.mqls:,.0f}'),('SQLs',f'{t.sqls:,.0f}'),('Customers',f'{t.customers:,.0f}'),('Marketing cost / customer',money(ratio(t.spend,t.customers)))])
@@ -55,7 +55,35 @@ with overview:
     st.metric('Lead-to-customer conversion',pct(ratio(t.customers,t.leads)))
     st.subheader('Decision support'); st.write(insight); st.write(bottleneck)
 with channel:
-    st.subheader('Channel performance'); st.bar_chart(g[['spend','revenue']]); st.dataframe(g.round(2)); st.write(insight)
+    st.subheader('Channel performance'); st.altair_chart(__import__('altair').Chart(g[['spend','revenue']].reset_index().melt(id_vars='channel',var_name='Metric',value_name='Amount')).mark_bar().encode(x='channel:N',xOffset='Metric:N',y='Amount:Q',color='Metric:N'),use_container_width=True); st.dataframe(g.round(2)); st.write(insight)
+with diagnostics:
+    st.subheader('Pipeline diagnostics')
+    st.caption('Compare stages only when counts represent the same sequential cohort.')
+    if not coherent:
+        st.warning('Stage counts are not monotonic. Conversion diagnostics are unavailable.')
+    else:
+        stage_rows=[]
+        for a,b,an,bn in zip(stages,stages[1:],names,names[1:]):
+            stage_rows.append({'Transition':f'{an} → {bn}','Entered':t[a],'Advanced':t[b],'Not advanced':t[a]-t[b],'Conversion':pct(ratio(t[b],t[a]))})
+        st.dataframe(pd.DataFrame(stage_rows),hide_index=True)
+        st.write(bottleneck)
+        st.subheader('Growth opportunity scenario')
+        target=st.selectbox('Stage to improve',list(range(4)),format_func=lambda i:f'{names[i]} → {names[i+1]}')
+        lift=st.slider('Absolute conversion improvement (percentage points)',0,30,5)/100
+        if all(r is not None for r in rates) and t.customers>0:
+            revised=min(1.,rates[target]+lift)
+            extra=float(t[stages[target]])*(revised-rates[target])*float(np.prod(rates[target+1:]))
+            metrics([('Current stage conversion',pct(rates[target])),('Scenario conversion',pct(revised)),('Additional customers',f'{extra:,.1f}'),('Additional revenue',money(extra*t.revenue/t.customers))])
+        else: st.info('Positive stage denominators and customer count are required.')
+        st.caption('Illustrative scenario holding downstream conversion and average customer revenue constant; not a prediction.')
+    st.subheader('Channel scorecard & alerts')
+    benchmark=st.number_input('Minimum revenue / spend target',min_value=0.,value=4.,step=.5)
+    score=g[['spend','revenue','Revenue / spend','Cost / lead','Marketing cost / customer','Lead to customer']].copy()
+    score['Status']=score['Revenue / spend'].apply(lambda x:'Insufficient data' if pd.isna(x) else ('Review' if x<benchmark else 'Meets target'))
+    score=score.sort_values('Revenue / spend',ascending=False)
+    st.dataframe(score.round(2))
+    st.download_button('Download scorecard',score.to_csv(),'channel_scorecard.csv')
+    st.caption('Target is user-selected, not an industry benchmark. Review attribution and incremental returns before reallocating.')
 with planning:
     st.subheader('Revenue forecast')
     a,b=st.columns(2)
@@ -81,6 +109,6 @@ with allocation:
     st.download_button('Download budget scenario',scenario.to_csv(index=False),'budget_scenario.csv')
 with reports:
     st.subheader('Executive summary')
-    summary=f'GrowthIntel AI v0.2\nData: {"uploaded aggregate" if upload is not None else "synthetic demo"}\nChannels: {", ".join(channels)}\nSpend: {money(t.spend)}\nPipeline: {money(t.pipeline)}\nRevenue: {money(t.revenue)}\nRevenue/spend: {mult(ratio(t.revenue,t.spend))}\nLead-to-customer: {pct(ratio(t.customers,t.leads))}\n\n{insight}\n{bottleneck}\nRule-based analysis; not a prediction.'
+    summary=f'GrowthIntel AI v0.3\nData: {"uploaded aggregate" if upload is not None else "synthetic demo"}\nChannels: {", ".join(channels)}\nSpend: {money(t.spend)}\nPipeline: {money(t.pipeline)}\nRevenue: {money(t.revenue)}\nRevenue/spend: {mult(ratio(t.revenue,t.spend))}\nLead-to-customer: {pct(ratio(t.customers,t.leads))}\n\n{insight}\n{bottleneck}\nRule-based analysis; not a prediction.'
     st.text(summary); st.download_button('Download executive summary',summary,'executive_summary.txt'); st.download_button('Download channel report',g.to_csv(),'channel_report.csv')
 st.caption('Marketing cost per customer excludes sales costs. Revenue/spend is not profit ROI. Use consistent cohorts and attribution. No generative AI or live CRM connection.')
